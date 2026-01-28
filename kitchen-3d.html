@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>3D Kitchen - Proportional Drawing</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: #111;
+        color: #f4f4f4;
+      }
+      #canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .overlay {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        background: rgba(0, 0, 0, 0.6);
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        line-height: 1.35;
+      }
+      .overlay b {
+        color: #9ad1ff;
+      }
+      .overlay .dim {
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas"></canvas>
+    <div class="overlay">
+      <div><b>Units:</b> meters</div>
+      <div class="dim">Room: 2.35 x 3.60</div>
+      <div class="dim">Counter depth: 0.60</div>
+      <div class="dim">Peninsula: 1.50</div>
+      <div class="dim">Fridge (depth on plan): 0.80</div>
+      <div style="margin-top: 6px">Drag to orbit, scroll to zoom.</div>
+    </div>
+    <script type="module">
+      import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
+      import { OrbitControls } from "https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js";
+
+      const canvas = document.querySelector("#canvas");
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+      });
+      renderer.setPixelRatio(window.devicePixelRatio || 1);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setClearColor(0x111111, 1);
+
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(
+        50,
+        window.innerWidth / window.innerHeight,
+        0.01,
+        50
+      );
+      camera.position.set(3.4, 2.6, 4.2);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0.6, 0);
+      controls.enableDamping = true;
+
+      const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+      scene.add(ambient);
+
+      const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+      dir.position.set(4, 6, 3);
+      scene.add(dir);
+
+      // Dimensions in meters (proportional model)
+      const roomWidth = 2.35; // x
+      const roomDepth = 3.6; // z
+      const counterDepth = 0.6;
+      const counterHeight = 0.9;
+      const peninsulaLength = 1.5;
+
+      const fridgeDepth = 0.7; // depth into room (not specified in plan)
+      const fridgeLength = 0.8; // shown on plan
+      const fridgeHeight = 2.0;
+
+      const cooktopSize = 0.6;
+      const sinkLength = 0.5;
+      const sinkDepth = 0.4;
+
+      const halfW = roomWidth / 2;
+      const halfD = roomDepth / 2;
+
+      const floorGeo = new THREE.BoxGeometry(roomWidth, 0.04, roomDepth);
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0xe6e6e6 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.position.set(0, -0.02, 0);
+      scene.add(floor);
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0xdddddd,
+        transparent: true,
+        opacity: 0.2,
+      });
+      const wallHeight = 2.7;
+      const wallThickness = 0.05;
+      const wallGeoX = new THREE.BoxGeometry(roomWidth, wallHeight, wallThickness);
+      const wallGeoZ = new THREE.BoxGeometry(wallThickness, wallHeight, roomDepth);
+      const wallTop = new THREE.Mesh(wallGeoX, wallMat);
+      wallTop.position.set(0, wallHeight / 2, -halfD + wallThickness / 2);
+      const wallBottom = new THREE.Mesh(wallGeoX, wallMat);
+      wallBottom.position.set(0, wallHeight / 2, halfD - wallThickness / 2);
+      const wallLeft = new THREE.Mesh(wallGeoZ, wallMat);
+      wallLeft.position.set(-halfW + wallThickness / 2, wallHeight / 2, 0);
+      const wallRight = new THREE.Mesh(wallGeoZ, wallMat);
+      wallRight.position.set(halfW - wallThickness / 2, wallHeight / 2, 0);
+      scene.add(wallTop, wallBottom, wallLeft, wallRight);
+
+      const counterMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+
+      function addCounter(width, depth, x, z) {
+        const geo = new THREE.BoxGeometry(width, counterHeight, depth);
+        const mesh = new THREE.Mesh(geo, counterMat);
+        mesh.position.set(x, counterHeight / 2, z);
+        scene.add(mesh);
+        return mesh;
+      }
+
+      // Left run
+      addCounter(counterDepth, roomDepth, -halfW + counterDepth / 2, 0);
+      // Top run
+      addCounter(roomWidth, counterDepth, 0, -halfD + counterDepth / 2);
+      // Peninsula (bottom-left)
+      addCounter(
+        peninsulaLength,
+        counterDepth,
+        -halfW + peninsulaLength / 2,
+        halfD - counterDepth / 2
+      );
+
+      const cooktopMat = new THREE.MeshStandardMaterial({ color: 0x050505 });
+      const cooktop = new THREE.Mesh(
+        new THREE.BoxGeometry(cooktopSize, 0.02, cooktopSize),
+        cooktopMat
+      );
+      cooktop.position.set(
+        -halfW + cooktopSize / 2,
+        counterHeight + 0.01,
+        -halfD + counterDepth / 2
+      );
+      scene.add(cooktop);
+
+      const sinkMat = new THREE.MeshStandardMaterial({ color: 0xb0b0b0 });
+      const sink = new THREE.Mesh(
+        new THREE.BoxGeometry(sinkLength, 0.04, sinkDepth),
+        sinkMat
+      );
+      sink.position.set(
+        -halfW + 0.6 + 1.25 / 2,
+        counterHeight + 0.02,
+        -halfD + counterDepth / 2
+      );
+      scene.add(sink);
+
+      const fridgeMat = new THREE.MeshStandardMaterial({ color: 0xcfcfcf });
+      const fridge = new THREE.Mesh(
+        new THREE.BoxGeometry(fridgeDepth, fridgeHeight, fridgeLength),
+        fridgeMat
+      );
+      fridge.position.set(
+        halfW - fridgeDepth / 2,
+        fridgeHeight / 2,
+        -halfD + 1.75 + fridgeLength / 2
+      );
+      scene.add(fridge);
+
+      const stoolMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+      function addStool(x, z) {
+        const seat = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, 0.04, 24),
+          stoolMat
+        );
+        seat.position.set(x, 0.45, z);
+        scene.add(seat);
+
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.03, 0.42, 16),
+          stoolMat
+        );
+        stem.position.set(x, 0.23, z);
+        scene.add(stem);
+      }
+
+      addStool(-halfW + 0.45, halfD - counterDepth - 0.2);
+      addStool(-halfW + 0.95, halfD - counterDepth - 0.2);
+
+      const grid = new THREE.GridHelper(6, 12, 0x666666, 0x333333);
+      grid.position.y = 0.001;
+      scene.add(grid);
+
+      const axes = new THREE.AxesHelper(1);
+      scene.add(axes);
+
+      function onResize() {
+        const { innerWidth, innerHeight } = window;
+        renderer.setSize(innerWidth, innerHeight);
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener("resize", onResize);
+
+      function animate() {
+        controls.update();
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+      animate();
+    </script>
+  </body>
+</html>
